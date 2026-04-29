@@ -3,40 +3,13 @@ import speakeasy from 'speakeasy';
 import QRCode from 'qrcode';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import { authenticateToken } from '../middleware/auth.js';
 import { users, saveUsers } from '../data/store.js';
 import { sendOTPEmail } from '../services/email.js';
 import { recordIdentityEvent } from '../services/blockchain.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const OTP_FILE = path.join(__dirname, '../data/otps.json');
+import { otpStore, saveOTPs } from '../services/otpStore.js';
 
 const router = express.Router();
-
-// Load OTPs from file
-let otpStore = new Map();
-try {
-  if (fs.existsSync(OTP_FILE)) {
-    const data = JSON.parse(fs.readFileSync(OTP_FILE, 'utf8'));
-    otpStore = new Map(Object.entries(data));
-    console.log(`📱 Loaded ${otpStore.size} OTPs from storage`);
-  }
-} catch (error) {
-  console.error('Error loading OTPs:', error);
-}
-
-const saveOTPs = () => {
-  try {
-    const obj = Object.fromEntries(otpStore);
-    fs.writeFileSync(OTP_FILE, JSON.stringify(obj, null, 2));
-  } catch (error) {
-    console.error('Error saving OTPs:', error);
-  }
-};
 
 router.post('/setup', authenticateToken, async (req, res) => {
   try {
@@ -84,6 +57,7 @@ router.post('/setup', authenticateToken, async (req, res) => {
         isSetup: true
       });
       saveOTPs();
+      console.log('🔑 SETUP OTP CODE (fallback):', testOTP, '- expires in 5 min');
       
       user.mfaMethod = 'email';
       user.mfaEnabled = false; // Will be enabled after verification
@@ -122,45 +96,57 @@ router.post('/setup', authenticateToken, async (req, res) => {
 router.post('/verify', async (req, res) => {
   try {
     const { token: mfaToken, tempToken, method } = req.body;
+    console.log('🔍 MFA Verify Request:', { method, hasToken: !!mfaToken, hasTempToken: !!tempToken });
 
     let userId;
     if (tempToken) {
       const decoded = jwt.verify(tempToken, process.env.JWT_SECRET);
       userId = decoded.userId;
+      console.log('✅ Temp token decoded, userId:', userId);
     } else if (req.headers.authorization) {
       const authToken = req.headers.authorization.split(' ')[1];
       const decoded = jwt.verify(authToken, process.env.JWT_SECRET);
       userId = decoded.userId;
+      console.log('✅ Auth token decoded, userId:', userId);
     } else {
+      console.log('❌ No authentication token provided');
       return res.status(401).json({ error: 'Authentication required' });
     }
 
     const user = users.find(u => u.id === userId);
     if (!user) {
+      console.log('❌ User not found for ID:', userId);
       return res.status(404).json({ error: 'User not found' });
     }
+
+    console.log('✅ User found:', user.email, 'MFA Method:', user.mfaMethod, 'MFA Enabled:', user.mfaEnabled);
 
     // Handle Email OTP verification
     if (method === 'email' || user.mfaMethod === 'email') {
       console.log('📧 Verifying Email OTP for user:', user.email);
       const storedOTP = otpStore.get(userId);
+      console.log('📧 Stored OTP data:', storedOTP ? 'Found' : 'Not found');
       
       if (!storedOTP) {
+        console.log('❌ No OTP found in store for user:', userId);
         return res.status(400).json({ error: 'No OTP found. Please request a new one.' });
       }
 
       if (Date.now() > storedOTP.expiresAt) {
+        console.log('❌ OTP expired for user:', userId);
         otpStore.delete(userId);
         saveOTPs();
         return res.status(400).json({ error: 'OTP expired. Please request a new one.' });
       }
 
       if (storedOTP.attempts >= 3) {
+        console.log('❌ Too many OTP attempts for user:', userId);
         otpStore.delete(userId);
         saveOTPs();
         return res.status(400).json({ error: 'Too many attempts. Please request a new OTP.' });
       }
 
+      console.log('🔍 Comparing OTP:', { provided: mfaToken, stored: storedOTP.otp });
       if (storedOTP.otp !== mfaToken) {
         storedOTP.attempts++;
         saveOTPs();
@@ -172,6 +158,7 @@ router.post('/verify', async (req, res) => {
       }
 
       // OTP is valid
+      console.log('✅ OTP verified successfully for user:', user.email);
       otpStore.delete(userId);
       saveOTPs();
       
@@ -211,6 +198,7 @@ router.post('/verify', async (req, res) => {
       );
 
       const { password: _, mfaSecret: __, ...userWithoutSensitive } = user;
+      console.log('✅ Email OTP verification complete, sending token');
       return res.json({ token, user: userWithoutSensitive, verified: true });
     }
 

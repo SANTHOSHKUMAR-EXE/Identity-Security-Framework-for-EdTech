@@ -13,8 +13,8 @@ import {
   Accordion,
   AccordionItem
 } from '@carbon/react';
-import { ArrowLeft, Checkmark, Play } from '@carbon/icons-react';
-import axios from 'axios';
+import { ArrowLeft, Play } from '@carbon/icons-react';
+import api from '../services/api';
 
 function CoursePlayer() {
   const { courseId } = useParams();
@@ -31,13 +31,13 @@ function CoursePlayer() {
 
   const fetchCourse = async () => {
     try {
-      const response = await axios.get(`/api/courses/${courseId}`);
+      const response = await api.get(`/courses/${courseId}`);
       setCourse(response.data);
       if (response.data.videos && response.data.videos.length > 0) {
         setCurrentVideo(response.data.videos[0]);
       }
     } catch (err) {
-      setError('Failed to load course');
+      setError(err.response?.data?.error || 'Failed to load course');
     } finally {
       setLoading(false);
     }

@@ -13,7 +13,8 @@ import {
   TextInput,
   InlineNotification,
   Stack,
-  Tag
+  Tag,
+  PasswordInput
 } from '@carbon/react';
 import { Add, Edit, TrashCan } from '@carbon/icons-react';
 import api from '../services/api';
@@ -213,7 +214,7 @@ export default function TeacherStudentManagement() {
             />
 
             {!editingStudent && (
-              <TextInput.PasswordInput
+              <PasswordInput
                 id="password"
                 labelText="Password"
                 value={formData.password}

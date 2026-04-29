@@ -20,7 +20,7 @@ function Layout() {
 
   const handleLogout = () => {
     logout();
-    navigate('/login/student');
+    navigate('/login');
   };
 
   return (

@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import {
   Form,
   TextInput,
+  PasswordInput,
   Button,
   InlineNotification,
   Stack
@@ -13,7 +14,7 @@ import api from '../services/api';
 
 export default function AdminLogin() {
   const navigate = useNavigate();
-  const { setToken, setUser } = useAuthStore();
+  const { setAuth, setMFARequired } = useAuthStore();
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -26,11 +27,11 @@ export default function AdminLogin() {
     try {
       const response = await api.post('/auth/login', {
         ...formData,
-        role: 'admin'
+        role: 'admin',
+        loginContext: { deviceFingerprint: { isNew: false } }
       });
 
       if (response.data.mfaRequired) {
-        const { setMFARequired } = useAuthStore.getState();
         setMFARequired(response.data.tempToken);
         navigate('/mfa-verify', { 
           state: { 
@@ -39,8 +40,7 @@ export default function AdminLogin() {
           } 
         });
       } else {
-        setToken(response.data.token);
-        setUser(response.data.user);
+        setAuth(response.data.token, response.data.user);
         navigate('/dashboard');
       }
     } catch (err) {
@@ -94,7 +94,7 @@ export default function AdminLogin() {
                 required
               />
 
-              <TextInput.PasswordInput
+              <PasswordInput
                 id="password"
                 labelText="Password"
                 placeholder="Enter your password"

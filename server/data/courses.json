@@ -9,7 +9,11 @@
     "level": "Beginner",
     "duration": "8 weeks",
     "thumbnail": "https://img.youtube.com/vi/kqtD5dpn9C8/maxresdefault.jpg",
-    "enrolledStudents": [],
+    "enrolledStudents": [
+      "1777403473266",
+      "1777404526343",
+      "1777404583921"
+    ],
     "videos": [
       {
         "id": "v1",
@@ -45,7 +49,9 @@
     "level": "Intermediate",
     "duration": "12 weeks",
     "thumbnail": "https://img.youtube.com/vi/UB1O30fR-EE/maxresdefault.jpg",
-    "enrolledStudents": [],
+    "enrolledStudents": [
+      "1777403473266"
+    ],
     "videos": [
       {
         "id": "v1",

@@ -11,7 +11,7 @@ import {
   SelectItem
 } from '@carbon/react';
 import { Play, Time, User } from '@carbon/icons-react';
-import axios from 'axios';
+import api from '../services/api';
 
 function StudentCourses() {
   const navigate = useNavigate();
@@ -29,7 +29,7 @@ function StudentCourses() {
 
   const fetchCourses = async () => {
     try {
-      const response = await axios.get('/api/courses');
+      const response = await api.get('/courses');
       setCourses(response.data);
     } catch (err) {
       setError('Failed to load courses');
@@ -40,7 +40,7 @@ function StudentCourses() {
 
   const fetchEnrollments = async () => {
     try {
-      const response = await axios.get('/api/courses/my-enrollments');
+      const response = await api.get('/courses/my-enrollments');
       setEnrolledCourses(response.data.map(e => e.courseId));
     } catch (err) {
       console.error('Failed to load enrollments:', err);
@@ -49,7 +49,7 @@ function StudentCourses() {
 
   const handleEnroll = async (courseId) => {
     try {
-      await axios.post(`/api/courses/${courseId}/enroll`);
+      await api.post(`/courses/${courseId}/enroll`);
       setEnrolledCourses([...enrolledCourses, courseId]);
       alert('Successfully enrolled in course!');
     } catch (err) {

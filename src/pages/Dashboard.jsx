@@ -31,7 +31,7 @@ function Dashboard() {
       setUser(response.data.user);
       
       const historyResponse = await blockchainAPI.getHistory(response.data.user.id);
-      const loginEvents = historyResponse.data.history.filter(h => h.eventType === 'login');
+      const loginEvents = historyResponse.data.history.filter(h => h.eventType === 'login_success');
       
       let securityScore = 50;
       if (response.data.user.mfaEnabled) securityScore += 30;

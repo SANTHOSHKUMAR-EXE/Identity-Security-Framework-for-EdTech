@@ -1,14 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import {
-  Form,
-  TextInput,
-  Button,
-  InlineNotification,
-  InlineLoading
-} from '@carbon/react';
+import { Form, TextInput, Button, InlineNotification, InlineLoading } from '@carbon/react';
 import { Locked, Email } from '@carbon/icons-react';
-import { mfaAPI } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import axios from 'axios';
 
@@ -16,61 +9,56 @@ function MFAVerify() {
   const navigate = useNavigate();
   const location = useLocation();
   const { tempToken, setAuth } = useAuthStore();
-  const [token, setToken] = useState('');
+  const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [sendingOTP, setSendingOTP] = useState(false);
-  const [otpSent, setOtpSent] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendDone, setResendDone] = useState(false);
   const mfaMethod = location.state?.mfaMethod || 'totp';
 
-  useEffect(() => {
-    if (mfaMethod === 'email' && !otpSent) {
-      sendEmailOTP();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mfaMethod, otpSent]);
-
-  const sendEmailOTP = async () => {
-    setSendingOTP(true);
-    setError(''); // Clear any previous errors
-    try {
-      const response = await axios.post('/api/mfa/send-email-otp', { 
-        tempToken,
-        email: location.state?.email 
-      });
-      console.log('✅ OTP sent successfully:', response.data);
-      setOtpSent(true);
-    } catch (err) {
-      console.error('❌ Failed to send OTP:', err);
-      setError(err.response?.data?.error || 'Failed to send OTP. Please try again.');
-      setOtpSent(false);
-    } finally {
-      setSendingOTP(false);
-    }
-  };
+  if (!tempToken) {
+    return (
+      <div className="auth-container">
+        <div className="auth-card">
+          <InlineNotification kind="error" title="Session expired" subtitle="Please log in again." hideCloseButton />
+          <Button kind="primary" onClick={() => navigate('/login')} style={{ marginTop: '1rem', width: '100%' }}>
+            Back to Login
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setLoading(true);
-
     try {
-      let response;
-      if (mfaMethod === 'email') {
-        response = await axios.post('/api/mfa/verify-email-otp', { 
-          otp: token, 
-          tempToken 
-        });
-      } else {
-        response = await mfaAPI.verify({ token, tempToken });
-      }
-      
+      const response = await axios.post('/api/mfa/verify', {
+        token: code,
+        tempToken,
+        method: mfaMethod
+      });
       setAuth(response.data.token, response.data.user);
       navigate('/dashboard');
     } catch (err) {
-      setError(err.response?.data?.error || 'Verification failed');
+      setError(err.response?.data?.error || 'Verification failed. Check your code and try again.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleResend = async () => {
+    setResending(true);
+    setError('');
+    setResendDone(false);
+    try {
+      await axios.post('/api/mfa/send-email-otp', { tempToken });
+      setResendDone(true);
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to resend. Please try again.');
+    } finally {
+      setResending(false);
     }
   };
 
@@ -78,31 +66,23 @@ function MFAVerify() {
     <div className="auth-container">
       <div className="auth-card">
         <div className="auth-header">
-          {mfaMethod === 'email' ? (
-            <Email size={48} style={{ marginBottom: '1rem' }} />
-          ) : (
-            <Locked size={48} style={{ marginBottom: '1rem' }} />
-          )}
+          {mfaMethod === 'email'
+            ? <Email size={48} style={{ marginBottom: '1rem' }} />
+            : <Locked size={48} style={{ marginBottom: '1rem' }} />
+          }
           <h1>Two-Factor Authentication</h1>
-          <p>
-            {mfaMethod === 'email' 
-              ? 'Enter the 6-digit code sent to your email'
-              : 'Enter the 6-digit code from your authenticator app'}
+          <p style={{ color: '#c6c6c6' }}>
+            {mfaMethod === 'email'
+              ? 'Check your email for a 6-digit code and enter it below.'
+              : 'Enter the 6-digit code from your authenticator app.'}
           </p>
         </div>
 
-        {sendingOTP && (
-          <InlineLoading
-            description="Sending OTP to your email..."
-            style={{ marginBottom: '1rem' }}
-          />
-        )}
-
-        {otpSent && mfaMethod === 'email' && (
+        {resendDone && (
           <InlineNotification
             kind="success"
-            title="OTP Sent"
-            subtitle="Check your email for the verification code"
+            title="Code resent"
+            subtitle="Check your email for the new code."
             hideCloseButton
             style={{ marginBottom: '1rem' }}
           />
@@ -121,36 +101,44 @@ function MFAVerify() {
         <Form onSubmit={handleSubmit}>
           <div className="form-group">
             <TextInput
-              id="token"
-              labelText={mfaMethod === 'email' ? 'Email OTP Code' : 'Authentication Code'}
+              id="mfa-code"
+              labelText={mfaMethod === 'email' ? 'Email OTP Code' : 'Authenticator Code'}
               placeholder="000000"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               maxLength={6}
               required
+              autoFocus
             />
           </div>
-
-          {mfaMethod === 'email' && (
-            <Button
-              kind="ghost"
-              size="sm"
-              onClick={sendEmailOTP}
-              disabled={sendingOTP}
-              style={{ marginTop: '0.5rem' }}
-            >
-              Resend OTP
-            </Button>
-          )}
 
           <Button
             type="submit"
             kind="primary"
             style={{ width: '100%', marginTop: '1rem' }}
-            disabled={loading || token.length !== 6}
+            disabled={loading || code.length !== 6}
           >
             {loading ? 'Verifying...' : 'Verify'}
           </Button>
+
+          {mfaMethod === 'email' && (
+            <div style={{ marginTop: '1rem', textAlign: 'center' }}>
+              {resending
+                ? <InlineLoading description="Sending new code..." />
+                : (
+                  <Button kind="ghost" size="sm" type="button" onClick={handleResend}>
+                    Didn't get the code? Resend
+                  </Button>
+                )
+              }
+            </div>
+          )}
+
+          <div style={{ marginTop: '1rem', textAlign: 'center' }}>
+            <Button kind="ghost" size="sm" type="button" onClick={() => navigate('/login')}>
+              ← Back to Login
+            </Button>
+          </div>
         </Form>
       </div>
     </div>

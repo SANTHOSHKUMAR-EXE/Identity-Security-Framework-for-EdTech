@@ -1,1 +1,34 @@
-[]
+[
+  {
+    "id": "1777403882424",
+    "courseId": "1",
+    "studentId": "1777403473266",
+    "progress": 0,
+    "completedVideos": [],
+    "enrolledAt": "2026-04-28T19:18:02.424Z"
+  },
+  {
+    "id": "1777403897162",
+    "courseId": "2",
+    "studentId": "1777403473266",
+    "progress": 0,
+    "completedVideos": [],
+    "enrolledAt": "2026-04-28T19:18:17.162Z"
+  },
+  {
+    "id": "1777404575157",
+    "courseId": "1",
+    "studentId": "1777404526343",
+    "progress": 0,
+    "completedVideos": [],
+    "enrolledAt": "2026-04-28T19:29:35.157Z"
+  },
+  {
+    "id": "1777437093663",
+    "courseId": "1",
+    "studentId": "1777404583921",
+    "progress": 0,
+    "completedVideos": [],
+    "enrolledAt": "2026-04-29T04:31:33.663Z"
+  }
+]

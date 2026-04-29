@@ -7,9 +7,9 @@ import { assessLoginRisk, determineAuthFactors } from '../utils/riskAssessment.j
 import { users, saveUsers } from '../data/store.js';
 import { sendOTPEmail } from '../services/email.js';
 import { recordIdentityEvent } from '../services/blockchain.js';
+import { otpStore, saveOTPs } from '../services/otpStore.js';
 
 const router = express.Router();
-const otpStore = new Map();
 
 router.post('/register', async (req, res) => {
   try {
@@ -105,9 +105,9 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    // Check if role matches (for role-specific login pages)
+    // Check if role matches (for role-specific login pages) - warn but don't block
     if (role && user.role !== role) {
-      return res.status(401).json({ error: `This login is for ${role}s only` });
+      return res.status(401).json({ error: `This account is registered as a ${user.role}. Please use the ${user.role} login portal.` });
     }
 
     // Check if teacher is approved
@@ -123,7 +123,11 @@ router.post('/login', async (req, res) => {
     const riskAssessment = assessLoginRisk(loginContext || {});
     const requiredFactors = determineAuthFactors(riskAssessment.level);
 
-    if (user.mfaEnabled || riskAssessment.requiresMFA) {
+    // Only trigger MFA if the user has explicitly enabled it
+    // Risk assessment is recorded but does NOT force MFA on users without it configured
+    if (user.mfaEnabled && user.mfaMethod) {
+      console.log('🔐 MFA Required for user:', user.email, 'Method:', user.mfaMethod);
+      
       const tempToken = jwt.sign(
         { userId: user.id, mfaRequired: true },
         process.env.JWT_SECRET,
@@ -131,6 +135,7 @@ router.post('/login', async (req, res) => {
       );
 
       if (user.mfaMethod === 'email') {
+        console.log('📧 Generating Email OTP for login:', user.email);
         const otp = crypto.randomInt(100000, 999999).toString();
         
         otpStore.set(user.id, {
@@ -138,8 +143,14 @@ router.post('/login', async (req, res) => {
           expiresAt: Date.now() + 5 * 60 * 1000,
           attempts: 0
         });
+        saveOTPs();
+        console.log('📧 OTP stored for user:', user.id);
+        console.log('🔑 OTP CODE (fallback):', otp, '- expires in 5 min');
 
-        await sendOTPEmail(user.email, otp, user.name);
+        // Send email but don't block login if it fails - OTP is stored regardless
+        sendOTPEmail(user.email, otp, user.name).then(result => {
+          console.log('📧 Email send result:', result.success ? 'Success' : result.error);
+        });
 
         return res.json({
           mfaRequired: true,
@@ -153,7 +164,7 @@ router.post('/login', async (req, res) => {
 
       return res.json({
         mfaRequired: true,
-        mfaMethod: user.mfaMethod || 'totp',
+        mfaMethod: user.mfaMethod,
         tempToken,
         riskAssessment,
         requiredFactors
@@ -181,7 +192,8 @@ router.post('/login', async (req, res) => {
     const { password: _, ...userWithoutPassword } = user;
     res.json({ token, user: userWithoutPassword, riskAssessment });
   } catch (error) {
-    res.status(500).json({ error: 'Login failed' });
+    console.error('❌ Login error:', error);
+    res.status(500).json({ error: 'Login failed', details: error.message });
   }
 });
 

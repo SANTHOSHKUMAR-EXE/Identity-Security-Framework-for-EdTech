@@ -39,6 +39,34 @@ router.get('/', (req, res) => {
   res.json(courses);
 });
 
+// Get my enrollments (student) - must be before /:id
+router.get('/my-enrollments', authenticateToken, (req, res) => {
+  const myEnrollments = enrollments.filter(e => e.studentId === req.user.userId);
+  res.json(myEnrollments);
+});
+
+// Get my courses (teacher) - must be before /:id
+router.get('/my-courses', authenticateToken, (req, res) => {
+  if (req.user.role !== 'teacher' && req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Only teachers can access this' });
+  }
+  const myCourses = courses.filter(c => c.teacherId === req.user.userId);
+  res.json(myCourses);
+});
+
+// Get enrolled courses (student) - must be before /:id
+router.get('/student/enrolled', authenticateToken, (req, res) => {
+  if (req.user.role !== 'student') {
+    return res.status(403).json({ error: 'Only students can access this' });
+  }
+  const myEnrollments = enrollments.filter(e => e.studentId === req.user.userId);
+  const enrolledCourses = myEnrollments.map(e => {
+    const course = courses.find(c => c.id === e.courseId);
+    return { ...course, enrollment: e };
+  });
+  res.json({ courses: enrolledCourses });
+});
+
 // Get course by ID
 router.get('/:id', (req, res) => {
   const course = courses.find(c => c.id === req.params.id);
@@ -46,22 +74,6 @@ router.get('/:id', (req, res) => {
     return res.status(404).json({ error: 'Course not found' });
   }
   res.json(course);
-});
-
-// Get my enrollments (student)
-router.get('/my-enrollments', authenticateToken, (req, res) => {
-  const myEnrollments = enrollments.filter(e => e.studentId === req.user.userId);
-  res.json(myEnrollments);
-});
-
-// Get my courses (teacher)
-router.get('/my-courses', authenticateToken, (req, res) => {
-  if (req.user.role !== 'teacher' && req.user.role !== 'admin') {
-    return res.status(403).json({ error: 'Only teachers can access this' });
-  }
-
-  const myCourses = courses.filter(c => c.teacherId === req.user.userId);
-  res.json(myCourses);
 });
 
 // Create course (teacher only)
@@ -164,23 +176,7 @@ router.post('/:id/enroll', authenticateToken, (req, res) => {
   res.json(enrollment);
 });
 
-// Get enrolled courses (student)
-router.get('/student/enrolled', authenticateToken, (req, res) => {
-  if (req.user.role !== 'student') {
-    return res.status(403).json({ error: 'Only students can access this' });
-  }
 
-  const myEnrollments = enrollments.filter(e => e.studentId === req.user.userId);
-  const enrolledCourses = myEnrollments.map(e => {
-    const course = courses.find(c => c.id === e.courseId);
-    return {
-      ...course,
-      enrollment: e
-    };
-  });
-
-  res.json({ courses: enrolledCourses });
-});
 
 // Update lesson progress
 router.post('/:courseId/lessons/:lessonId/complete', authenticateToken, (req, res) => {
@@ -192,11 +188,16 @@ router.post('/:courseId/lessons/:lessonId/complete', authenticateToken, (req, re
     return res.status(404).json({ error: 'Not enrolled in this course' });
   }
 
-  if (!enrollment.completedLessons.includes(req.params.lessonId)) {
-    enrollment.completedLessons.push(req.params.lessonId);
+  if (!enrollment.completedVideos) {
+    enrollment.completedVideos = [];
+  }
+  if (!enrollment.completedVideos.includes(req.params.lessonId)) {
+    enrollment.completedVideos.push(req.params.lessonId);
   }
 
-  enrollment.progress[req.params.lessonId] = 100;
+  if (!enrollment.progress || typeof enrollment.progress !== 'object') {
+    enrollment.progress = 0;
+  }
   saveEnrollments();
 
   res.json({ enrollment });

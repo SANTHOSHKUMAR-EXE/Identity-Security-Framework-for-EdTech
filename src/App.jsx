@@ -14,6 +14,7 @@ import AdminUserManagement from './pages/AdminUserManagement';
 import StudentCourses from './pages/StudentCourses';
 import CoursePlayer from './pages/CoursePlayer';
 import TeacherCourseManagement from './pages/TeacherCourseManagement';
+import TeacherStudentManagement from './pages/TeacherStudentManagement';
 import AdminLogin from './pages/AdminLogin';
 import TeacherLogin from './pages/TeacherLogin';
 import StudentLogin from './pages/StudentLogin';
@@ -52,7 +53,10 @@ function App() {
             <Route path="courses" element={<StudentCourses />} />
             <Route path="courses/:courseId" element={<CoursePlayer />} />
             <Route path="teacher/courses" element={<TeacherCourseManagement />} />
+            <Route path="teacher/students" element={<TeacherStudentManagement />} />
           </Route>
+
+          <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </Router>
     </Theme>
